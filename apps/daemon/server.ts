@@ -72,6 +72,7 @@ import {
   buildMemoryLayerStatuses,
   DEFAULT_FIRECRAWL_LOCAL_URL,
   DEFAULT_SEARXNG_URL,
+  LocalSttEngine,
   MAX_ENABLED_SKILLS_PER_BOT,
   SkillInstaller,
   SkillInstallerError,
@@ -337,6 +338,7 @@ export class DaemonServer {
   private readonly webhookUrl: string | null;
   private readonly customMemoryClient?: CustomMemoryClient;
   private readonly sttAdapter?: SttSidecarAdapter;
+  private readonly localStt: LocalSttEngine;
   private readonly appLock: AppLockService;
   private modelArtifactManager: ModelArtifactManager | null = null;
   private radixKvStore: EncryptedRadixKvStore | null = null;
@@ -376,6 +378,24 @@ export class DaemonServer {
     this.webhookUrl = options.webhookUrl ?? null;
     this.customMemoryClient = options.customMemoryClient;
     this.sttAdapter = options.sttAdapter;
+    const sttDataDir = options.dataDir ?? path.join(os.tmpdir(), 'sanctum-stt-data');
+    this.localStt = new LocalSttEngine({
+      dataDir: sttDataDir,
+      isOfflineMode: () => options.harness.isOfflineMode(),
+      getPersistedModelId: () => {
+        const raw = options.harness.repos.settings.get('voice.local_stt_model_id')?.valueJson;
+        if (!raw) return null;
+        try {
+          const parsed = JSON.parse(raw) as unknown;
+          return typeof parsed === 'string' ? parsed : null;
+        } catch {
+          return raw.trim() || null;
+        }
+      },
+      setPersistedModelId: (modelId) => {
+        options.harness.repos.settings.set('voice.local_stt_model_id', JSON.stringify(modelId));
+      },
+    });
     this.appLock = new AppLockService({
       v24: options.harness.repos.v24,
       windowsHelloAvailable: options.windowsHelloAvailable,
@@ -634,6 +654,41 @@ export class DaemonServer {
         return;
       }
 
+      // --- Built-in Local STT Status & Download (< 100 MB Hugging Face ONNX) ---
+      if (method === 'GET' && pathname === '/v1/voice/stt/status') {
+        sendJson(res, 200, { status: this.localStt.getStatus() });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/v1/voice/stt/download') {
+        if (!requireTrustedChannel(channel, res, 'voice.stt_download')) return;
+        const body = await readJsonBody(req);
+        const modelId =
+          typeof body.modelId === 'string' && body.modelId.trim()
+            ? body.modelId.trim()
+            : 'moonshine-tiny';
+        try {
+          const status = await this.localStt.downloadModel(modelId);
+          try {
+            this.installLedger?.recordCreate({
+              kind: 'directory',
+              owner: 'sanctum',
+              path: this.localStt.cacheDir,
+              verified: fs.existsSync(this.localStt.cacheDir),
+              details: { role: 'local_stt_models', modelId },
+            });
+          } catch {
+            // Non-fatal ledger update
+          }
+          sendJson(res, 200, { status });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Failed to download local STT model.';
+          const isOffline = msg.toLowerCase().includes('offline mode');
+          sendError(res, isOffline ? 403 : 500, isOffline ? 'offline_mode_enabled' : 'internal_error', msg);
+        }
+        return;
+      }
+
       // --- Inline Loopback Voice Transcribe (REQ-061) ---
       if (method === 'POST' && pathname === '/v1/voice/transcribe') {
         const body = await readJsonBody(req);
@@ -646,7 +701,7 @@ export class DaemonServer {
           sendError(res, 400, 'validation_error', 'Audio payload exceeds 10 MB limit.');
           return;
         }
-        const mimeType = typeof body.mimeType === 'string' ? body.mimeType : 'audio/webm';
+        const mimeType = typeof body.mimeType === 'string' ? body.mimeType : 'audio/pcm;rate=16000';
         const language = typeof body.language === 'string' ? body.language : undefined;
         let adapter = this.sttAdapter;
         if (!adapter) {
@@ -664,17 +719,24 @@ export class DaemonServer {
             adapter = new SttSidecarAdapter({ baseUrl: sttUrl });
           }
         }
-        if (!adapter) {
-          sendError(
-            res,
-            503,
-            'provider_unavailable',
-            'Local speech-to-text sidecar is not configured. Configure a local whisper.cpp / STT URL in Settings.',
-          );
+        if (adapter) {
+          const result = await adapter.transcribe({ audioBase64, mimeType, language });
+          sendJson(res, 200, result);
           return;
         }
-        const result = await adapter.transcribe({ audioBase64, mimeType, language });
-        sendJson(res, 200, result);
+        // Default: built-in zero-config local ONNX STT engine
+        if (this.localStt.getStatus().installed) {
+          const result = await this.localStt.transcribePcm16Base64(audioBase64);
+          sendJson(res, 200, result);
+          return;
+        }
+        sendError(
+          res,
+          503,
+          'provider_unavailable',
+          'Built-in local voice model is not downloaded yet (~28 MB). Click Download to enable offline voice typing.',
+          { sttInstallable: true },
+        );
         return;
       }
 

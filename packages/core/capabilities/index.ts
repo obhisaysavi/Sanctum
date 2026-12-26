@@ -153,3 +153,11 @@ export {
   detectImageMimeFromMagicBytes,
   type StoredImageRecord,
 } from './attachment-store.js';
+export {
+  LOCAL_STT_MODELS,
+  LocalSttEngine,
+  decodePcm16Base64ToFloat32,
+  type LocalSttModelOption,
+  type LocalSttStatus,
+  type LocalSttEngineOptions,
+} from './local-stt.js';

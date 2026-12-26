@@ -1648,6 +1648,16 @@ function isPrivateOrLocalHost(rawHostname: string): boolean {
       return requireDaemon().pipeRequest('POST', '/v1/voice/transcribe', payload);
     },
   );
+
+  ipcMain.handle('sanctum:get-local-stt-status', async () => {
+    return requireDaemon().httpRequest('GET', '/v1/voice/stt/status');
+  });
+
+  ipcMain.handle('sanctum:download-local-stt', async (_event, modelId?: string) => {
+    return requireDaemon().pipeRequest('POST', '/v1/voice/stt/download', {
+      modelId: modelId ?? 'moonshine-tiny',
+    });
+  });
 }
 
 function showMainWindow(): void {

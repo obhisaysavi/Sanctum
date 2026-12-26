@@ -4,11 +4,13 @@ import {
   ArrowRight,
   Check,
   Cpu,
+  Download,
   FolderInput,
   GitPullRequest,
   ListChecks,
   Mail,
   MessageCircle,
+  Mic,
   Search,
   Sparkles,
   X,
@@ -135,6 +137,52 @@ export function OnboardingWizard({
 
   const [selectedProviderId, setSelectedProviderId] = useState<ProviderId>('ollama');
   const [selectedModelId, setSelectedModelId] = useState('qwen3:4b');
+  const [sttChoice, setSttChoice] = useState<'moonshine-tiny' | 'whisper-tiny-en'>('moonshine-tiny');
+  const [sttInstalled, setSttInstalled] = useState(false);
+  const [sttDownloading, setSttDownloading] = useState(false);
+  const [sttProgress, setSttProgress] = useState(0);
+  const [sttError, setSttError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void window.sanctum?.getLocalSttStatus?.().then((res) => {
+      if (res.ok && res.data.status?.installed) {
+        setSttInstalled(true);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!sttDownloading || !window.sanctum?.getLocalSttStatus) return;
+    const id = setInterval(() => {
+      void window.sanctum?.getLocalSttStatus().then((res) => {
+        if (res.ok && res.data.status) {
+          setSttProgress(res.data.status.progressPct);
+          if (res.data.status.installed) setSttInstalled(true);
+        }
+      });
+    }, 600);
+    return () => clearInterval(id);
+  }, [sttDownloading]);
+
+  const handleDownloadStt = async () => {
+    if (!window.sanctum?.downloadLocalStt || sttDownloading) return;
+    setSttDownloading(true);
+    setSttProgress(5);
+    setSttError(null);
+    try {
+      const res = await window.sanctum.downloadLocalStt(sttChoice);
+      if (res.ok && res.data.status?.installed) {
+        setSttInstalled(true);
+        setSttProgress(100);
+      } else {
+        setSttError(res.data.message ?? 'Could not download voice model.');
+      }
+    } catch {
+      setSttError('Could not download voice model.');
+    } finally {
+      setSttDownloading(false);
+    }
+  };
 
   // Step 3: optional Sanctum migration
   const [migratePath, setMigratePath] = useState('%APPDATA%\\Sanctum');
@@ -460,6 +508,59 @@ export function OnboardingWizard({
                 value={selectedModelId}
                 onChange={(e) => setSelectedModelId(e.target.value)}
               />
+            </div>
+
+            <div className="settings-form-box" data-testid="onboarding-stt-card">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 600, fontSize: 13 }}>
+                  <Mic size={14} strokeWidth={1.7} aria-hidden="true" />
+                  <span>Optional: Local voice typing (offline STT)</span>
+                </div>
+                {sttInstalled && (
+                  <span className="status-pill success">
+                    <Check size={12} strokeWidth={2.2} />
+                    Ready
+                  </span>
+                )}
+              </div>
+              <div className="settings-row-sub" style={{ marginTop: 4 }}>
+                Speak directly into the chat bar with zero cloud APIs. Downloads once from Hugging Face and runs locally on CPU.
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                <select
+                  className="form-input"
+                  style={{ width: 'auto', flex: '1 1 200px' }}
+                  value={sttChoice}
+                  disabled={sttDownloading}
+                  onChange={(e) => setSttChoice(e.target.value as 'moonshine-tiny' | 'whisper-tiny-en')}
+                  aria-label="Local voice model"
+                  data-testid="onboarding-stt-select"
+                >
+                  <option value="moonshine-tiny">Moonshine Tiny (q8 · ~28 MB · Recommended)</option>
+                  <option value="whisper-tiny-en">Whisper Tiny English (q8 · ~41 MB)</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={sttDownloading || sttInstalled}
+                  onClick={() => void handleDownloadStt()}
+                  data-testid="onboarding-stt-download-btn"
+                >
+                  <Download size={14} strokeWidth={1.7} aria-hidden="true" />
+                  <span>
+                    {sttInstalled
+                      ? 'Downloaded'
+                      : sttDownloading
+                        ? `Downloading ${sttProgress}%...`
+                        : 'Download'}
+                  </span>
+                </button>
+              </div>
+              {sttError && (
+                <div className="settings-notice danger" role="alert" style={{ marginTop: 8 }}>
+                  {sttError}
+                </div>
+              )}
             </div>
 
             <div className="modal-footer">

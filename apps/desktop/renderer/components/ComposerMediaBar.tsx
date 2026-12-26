@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ImagePlus, Mic, Square, X } from 'lucide-react';
+import { Download, ImagePlus, Mic, Square, X } from 'lucide-react';
 import {
   MAX_IMAGE_ATTACHMENT_BYTES,
   MAX_IMAGES_PER_MESSAGE,
@@ -46,6 +46,65 @@ export async function fileToPendingImage(file: File): Promise<PendingComposerIma
   };
 }
 
+/**
+ * Decode recorded browser audio Blob to 16 kHz mono Int16 PCM WAV base64
+ * using built-in Web Audio API (zero ffmpeg dependency on Windows).
+ */
+async function blobTo16kPcmWavBase64(blob: Blob): Promise<string> {
+  const arrayBuf = await blob.arrayBuffer();
+  const audioCtx = new AudioContext();
+  try {
+    const decoded = await audioCtx.decodeAudioData(arrayBuf.slice(0));
+    const targetRate = 16000;
+    const frameCount = Math.max(1, Math.ceil(decoded.duration * targetRate));
+    const offlineCtx = new OfflineAudioContext(1, frameCount, targetRate);
+    const src = offlineCtx.createBufferSource();
+    src.buffer = decoded;
+    src.connect(offlineCtx.destination);
+    src.start(0);
+    const rendered = await offlineCtx.startRendering();
+    const floatData = rendered.getChannelData(0);
+
+    // Encode standard 44-byte RIFF/WAVE Int16 PCM header + samples
+    const dataBytes = floatData.length * 2;
+    const wavBuf = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(wavBuf);
+    const writeStr = (off: number, s: string) => {
+      for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+    };
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + dataBytes, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, 1, true); // mono
+    view.setUint32(24, targetRate, true);
+    view.setUint32(28, targetRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, dataBytes, true);
+
+    let offset = 44;
+    for (let i = 0; i < floatData.length; i++) {
+      const clamped = Math.max(-1, Math.min(1, floatData[i]!));
+      view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+      offset += 2;
+    }
+
+    const bytes = new Uint8Array(wavBuf);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(binary);
+  } finally {
+    await audioCtx.close().catch(() => undefined);
+  }
+}
+
 export function ComposerMediaBar({
   images,
   onAddImages,
@@ -61,6 +120,9 @@ export function ComposerMediaBar({
   const [transcribing, setTranscribing] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [inlineNotice, setInlineNotice] = useState<string | null>(null);
+  const [needsSttDownload, setNeedsSttDownload] = useState(false);
+  const [downloadingStt, setDownloadingStt] = useState(false);
+  const [downloadPct, setDownloadPct] = useState(0);
 
   const reportError = (msg: string) => {
     setInlineNotice(msg);
@@ -76,6 +138,19 @@ export function ComposerMediaBar({
     return () => clearInterval(id);
   }, [recording]);
 
+  // Poll download progress while downloading local STT model
+  useEffect(() => {
+    if (!downloadingStt || !window.sanctum?.getLocalSttStatus) return;
+    const id = setInterval(() => {
+      void window.sanctum?.getLocalSttStatus().then((res) => {
+        if (res.ok && res.data.status) {
+          setDownloadPct(res.data.status.progressPct);
+        }
+      });
+    }, 600);
+    return () => clearInterval(id);
+  }, [downloadingStt]);
+
   // Ctrl+Shift+M push-to-talk toggle
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -88,11 +163,31 @@ export function ComposerMediaBar({
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  const handleDownloadStt = async () => {
+    if (!window.sanctum?.downloadLocalStt || downloadingStt) return;
+    setDownloadingStt(true);
+    setDownloadPct(5);
+    setInlineNotice('Downloading local voice model (~28 MB)...');
+    try {
+      const res = await window.sanctum.downloadLocalStt('moonshine-tiny');
+      if (res.ok && res.data.status?.installed) {
+        setNeedsSttDownload(false);
+        setInlineNotice('Voice model ready! Click the mic to speak.');
+      } else {
+        reportError(res.data.message ?? 'Could not download voice model.');
+      }
+    } catch {
+      reportError('Could not download voice model.');
+    } finally {
+      setDownloadingStt(false);
+    }
+  };
+
   const handleFilesSelected = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     const remaining = MAX_IMAGES_PER_MESSAGE - images.length;
     if (remaining <= 0) {
-      onMediaError(`You can attach up to ${MAX_IMAGES_PER_MESSAGE} images per message.`);
+      reportError(`You can attach up to ${MAX_IMAGES_PER_MESSAGE} images per message.`);
       return;
     }
     const next: PendingComposerImage[] = [];
@@ -112,17 +207,33 @@ export function ComposerMediaBar({
   };
 
   const toggleRecording = async () => {
-    if (disabled || transcribing) return;
+    if (disabled || transcribing || downloadingStt) return;
     if (recording && recorderRef.current) {
       recorderRef.current.stop();
       setRecording(false);
       return;
     }
+
+    // Check if local STT model is ready before recording so user gets instant 1-click download
+    if (window.sanctum?.getLocalSttStatus) {
+      try {
+        const stRes = await window.sanctum.getLocalSttStatus();
+        if (stRes.ok && stRes.data.status && !stRes.data.status.installed) {
+          setNeedsSttDownload(true);
+          setInlineNotice('Local voice model not installed yet (~28 MB, runs 100% offline).');
+          return;
+        }
+      } catch {
+        // continue and let transcribe route handle
+      }
+    }
+
     if (!navigator.mediaDevices?.getUserMedia) {
       reportError('Microphone recording is unavailable in this environment.');
       return;
     }
     setInlineNotice(null);
+    setNeedsSttDownload(false);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/ogg';
@@ -138,21 +249,23 @@ export function ComposerMediaBar({
         if (blob.size === 0) return;
         setTranscribing(true);
         try {
-          const dataUrl = await new Promise<string>((resolve, reject) => {
-            const r = new FileReader();
-            r.onload = () => resolve(String(r.result ?? ''));
-            r.onerror = () => reject(new Error('Could not read audio recording.'));
-            r.readAsDataURL(blob);
+          const wavBase64 = await blobTo16kPcmWavBase64(blob);
+          const res = await window.sanctum?.transcribeVoice({
+            audioBase64: wavBase64,
+            mimeType: 'audio/wav',
           });
-          const audioBase64 = dataUrl.replace(/^data:[^;]+;base64,/, '');
-          const res = await window.sanctum?.transcribeVoice({ audioBase64, mimeType });
           if (res?.ok && res.data.text) {
             setInlineNotice(null);
             onTranscriptReady(res.data.text.trim());
+          } else if (res?.ok && res.data.text === '') {
+            setInlineNotice('No speech detected — try speaking a bit closer to the mic.');
           } else {
+            if (res?.status === 503) {
+              setNeedsSttDownload(true);
+            }
             reportError(
               res?.data.message ??
-                'Local speech-to-text sidecar is not running. Configure a local STT URL in Settings.',
+                'Could not transcribe audio. Make sure the local voice model is downloaded.',
             );
           }
         } catch {
@@ -214,7 +327,7 @@ export function ComposerMediaBar({
         <button
           type="button"
           className={`v24-media-btn${recording ? ' recording' : ''}`}
-          disabled={disabled || transcribing}
+          disabled={disabled || transcribing || downloadingStt}
           onClick={() => void toggleRecording()}
           aria-label={recording ? 'Stop voice recording' : 'Voice typing (Ctrl+Shift+M)'}
           title={recording ? 'Stop recording' : 'Local voice typing (Ctrl+Shift+M)'}
@@ -226,9 +339,25 @@ export function ComposerMediaBar({
               0:{String(seconds).padStart(2, '0')}
             </span>
           )}
-          {transcribing && <span className="v24-rec-timer">...</span>}
+          {transcribing && <span className="v24-rec-timer">Transcribing...</span>}
         </button>
-        {inlineNotice && (
+        {needsSttDownload && !downloadingStt && (
+          <button
+            type="button"
+            className="v24-media-btn"
+            onClick={() => void handleDownloadStt()}
+            data-testid="composer-download-stt-btn"
+          >
+            <Download size={13} aria-hidden="true" />
+            <span>Download Voice (~28 MB)</span>
+          </button>
+        )}
+        {downloadingStt && (
+          <span className="v24-media-notice tabular-nums" role="status">
+            Downloading voice model... {downloadPct}%
+          </span>
+        )}
+        {inlineNotice && !downloadingStt && (
           <span className="v24-media-notice" role="status" data-testid="composer-media-notice">
             {inlineNotice}
           </span>

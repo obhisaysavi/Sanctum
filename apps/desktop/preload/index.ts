@@ -1084,7 +1084,53 @@ export interface SanctumBridgeApi {
     audioBase64: string;
     mimeType?: string;
     language?: string;
-  }) => Promise<DaemonIpcResponse<{ text?: string; language?: string; durationSeconds?: number; message?: string }>>;
+  }) => Promise<DaemonIpcResponse<{ text?: string; language?: string; durationSeconds?: number; message?: string; details?: { sttInstallable?: boolean } }>>;
+  readonly getLocalSttStatus: () => Promise<
+    DaemonIpcResponse<{
+      status?: {
+        installed: boolean;
+        activeModelId: string | null;
+        downloading: boolean;
+        downloadingModelId: string | null;
+        progressPct: number;
+        error: string | null;
+        models: ReadonlyArray<{
+          id: string;
+          hfRepoId: string;
+          name: string;
+          sizeLabel: string;
+          sizeMb: number;
+          description: string;
+          recommended: boolean;
+        }>;
+      };
+      message?: string;
+    }>
+  >;
+  readonly downloadLocalStt: (
+    modelId?: string,
+  ) => Promise<
+    DaemonIpcResponse<{
+      status?: {
+        installed: boolean;
+        activeModelId: string | null;
+        downloading: boolean;
+        downloadingModelId: string | null;
+        progressPct: number;
+        error: string | null;
+        models: ReadonlyArray<{
+          id: string;
+          hfRepoId: string;
+          name: string;
+          sizeLabel: string;
+          sizeMb: number;
+          description: string;
+          recommended: boolean;
+        }>;
+      };
+      message?: string;
+    }>
+  >;
   readonly sendMessageWithImages?: (
     threadId: string,
     contentMd: string,
@@ -1356,6 +1402,8 @@ const sanctumApi: SanctumBridgeApi = {
   exportThread: (threadId, options) =>
     ipcRenderer.invoke('sanctum:export-thread', threadId, options),
   transcribeVoice: (payload) => ipcRenderer.invoke('sanctum:transcribe-voice', payload),
+  getLocalSttStatus: () => ipcRenderer.invoke('sanctum:get-local-stt-status'),
+  downloadLocalStt: (modelId) => ipcRenderer.invoke('sanctum:download-local-stt', modelId),
   sendMessageWithImages: (threadId, contentMd, images, idempotencyKey) =>
     ipcRenderer.invoke('sanctum:send-message', threadId, contentMd, idempotencyKey, { images }),
 };

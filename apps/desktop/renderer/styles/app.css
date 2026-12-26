@@ -392,7 +392,7 @@ select:focus-visible {
   position: relative;
   flex-shrink: 0;
   min-height: 44px;
-  padding: 6px 148px 4px 16px;
+  padding: 6px 148px 4px 148px;
   z-index: 10;
   display: flex;
   align-items: center;
@@ -403,7 +403,7 @@ select:focus-visible {
 }
 
 .app-shell.panel-open .chat-header-bar {
-  padding-right: 16px;
+  padding: 6px 16px 4px 16px;
 }
 
 .chat-header-left {
@@ -2024,10 +2024,10 @@ select:focus-visible {
     grid-template-columns: 0px 1fr 0px;
   }
   .app-shell.panel-open .chat-header-bar {
-    padding-right: 360px;
+    padding: 6px 332px 4px 16px;
   }
   .app-shell.panel-open .workspace-float-wrap {
-    padding-right: 360px;
+    padding: 0 332px 0 16px;
   }
   .app-shell.panel-open .bot-panel {
     position: fixed;
@@ -2895,7 +2895,7 @@ select:focus-visible {
   left: 0;
   right: 0;
   z-index: 8;
-  padding: 0 148px 0 16px;
+  padding: 0 16px;
   display: flex;
   justify-content: center;
   pointer-events: none;
@@ -2904,13 +2904,13 @@ select:focus-visible {
 
 @media (min-width: 1060px) {
   .app-shell.panel-open .workspace-float-wrap {
-    padding-right: 16px;
+    padding: 0 16px;
   }
 }
 
 @media (max-width: 1059px) {
   .app-shell.panel-open .workspace-float-wrap {
-    padding-right: 360px;
+    padding: 0 332px 0 16px;
   }
 }
 
