@@ -948,13 +948,21 @@ select:focus-visible {
   width: 100%;
   max-width: 680px;
   padding: 6px;
-  border-radius: var(--radius-card);
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-control);
-  box-shadow: var(--shadow-pill);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.slash-menu-header {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 4px 10px 6px;
 }
 
 .slash-menu-item {
@@ -964,28 +972,36 @@ select:focus-visible {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 10px;
-  border-radius: var(--radius-sm);
+  border: none;
+  border-radius: 8px;
+  background: transparent;
   text-align: left;
+  font-family: inherit;
   color: var(--text-primary);
+  cursor: pointer;
   transition: background-color 100ms ease-out;
 }
 
 .slash-menu-item:hover,
 .slash-menu-item.active {
-  background: var(--bg-surface-hover);
+  background: var(--bg-hover);
 }
 
 .slash-menu-cmd {
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
-  color: var(--bot-accent);
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
   white-space: nowrap;
 }
 
 .slash-menu-desc {
   font-size: 12.5px;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5553,10 +5569,13 @@ select:focus-visible {
 
 /* Composer Vision + Voice Bar */
 .v24-composer-media-wrap {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 680px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .v24-image-chips {
@@ -5781,4 +5800,10 @@ select:focus-visible {
   padding: 6px 10px;
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.v24-media-notice {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-left: 6px;
 }

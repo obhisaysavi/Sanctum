@@ -578,14 +578,46 @@ export class AgentHarness {
 
   public async listModels(): Promise<ModelInfo[]> {
     const all: ModelInfo[] = [];
+    const seen = new Set<string>();
+    const pushUnique = (models: ModelInfo[]) => {
+      for (const m of models) {
+        const key = `${m.runtimeId ?? m.providerId}:${m.id}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          all.push(m);
+        }
+      }
+    };
+
     for (const provider of this.providers.values()) {
       try {
-        const models = await provider.listModels();
-        all.push(...models);
+        pushUnique(await provider.listModels());
       } catch {
         // Ignore unavailable local provider during discovery
       }
     }
+
+    // Also include models from any user-registered enabled local runtimes
+    if (this.runtimeRegistry) {
+      for (const rt of this.repos.localRuntimes.list()) {
+        if (!rt.enabled) continue;
+        try {
+          const provider = this.runtimeRegistry.getProviderByRuntimeId(rt.id);
+          if (!provider) continue;
+          const rtModels = await provider.listModels();
+          pushUnique(
+            rtModels.map((m) => ({
+              ...m,
+              runtimeId: m.runtimeId ?? rt.id,
+              runtimeKind: m.runtimeKind ?? rt.kind,
+            })),
+          );
+        } catch {
+          // Ignore offline custom runtime
+        }
+      }
+    }
+
     return all;
   }
 

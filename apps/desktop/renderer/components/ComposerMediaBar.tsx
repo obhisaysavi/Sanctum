@@ -60,6 +60,12 @@ export function ComposerMediaBar({
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [inlineNotice, setInlineNotice] = useState<string | null>(null);
+
+  const reportError = (msg: string) => {
+    setInlineNotice(msg);
+    onMediaError(msg);
+  };
 
   useEffect(() => {
     if (!recording) {
@@ -95,10 +101,13 @@ export function ComposerMediaBar({
         const parsed = await fileToPendingImage(file);
         if (parsed) next.push(parsed);
       } catch (err) {
-        onMediaError(err instanceof Error ? err.message : 'Invalid image.');
+        reportError(err instanceof Error ? err.message : 'Invalid image.');
       }
     }
-    if (next.length > 0) onAddImages(next);
+    if (next.length > 0) {
+      setInlineNotice(null);
+      onAddImages(next);
+    }
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -110,9 +119,10 @@ export function ComposerMediaBar({
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
-      onMediaError('Microphone recording is unavailable in this environment.');
+      reportError('Microphone recording is unavailable in this environment.');
       return;
     }
+    setInlineNotice(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/ogg';
@@ -137,15 +147,16 @@ export function ComposerMediaBar({
           const audioBase64 = dataUrl.replace(/^data:[^;]+;base64,/, '');
           const res = await window.sanctum?.transcribeVoice({ audioBase64, mimeType });
           if (res?.ok && res.data.text) {
+            setInlineNotice(null);
             onTranscriptReady(res.data.text.trim());
           } else {
-            onMediaError(
+            reportError(
               res?.data.message ??
                 'Local speech-to-text sidecar is not running. Configure a local STT URL in Settings.',
             );
           }
         } catch {
-          onMediaError('Voice transcription failed.');
+          reportError('Voice transcription failed.');
         } finally {
           setTranscribing(false);
         }
@@ -154,7 +165,7 @@ export function ComposerMediaBar({
       recorder.start();
       setRecording(true);
     } catch {
-      onMediaError('Microphone permission denied or unavailable.');
+      reportError('Microphone permission denied or no microphone detected.');
     }
   };
 
@@ -217,6 +228,11 @@ export function ComposerMediaBar({
           )}
           {transcribing && <span className="v24-rec-timer">...</span>}
         </button>
+        {inlineNotice && (
+          <span className="v24-media-notice" role="status" data-testid="composer-media-notice">
+            {inlineNotice}
+          </span>
+        )}
       </div>
     </div>
   );

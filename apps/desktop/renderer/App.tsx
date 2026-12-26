@@ -48,7 +48,6 @@ import { ToolActionLine } from './components/ToolActionLine.js';
 import { TransferBotModal } from './components/TransferBotModal.js';
 import { UniversalSearchModal } from './components/UniversalSearchModal.js';
 import { LockScreen } from './components/LockScreen.js';
-import { HeaderModelSwitcher } from './components/HeaderModelSwitcher.js';
 import { MemoryRecallPill } from './components/MemoryRecallPill.js';
 import {
   ComposerMediaBar,
@@ -2692,12 +2691,6 @@ export function App() {
                 </>
               )}
             </button>
-            <HeaderModelSwitcher
-              bot={selectedBot}
-              onBotUpdated={(updated) => {
-                setBots((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
-              }}
-            />
             {offlineMode && (
               <button
                 type="button"
@@ -3239,6 +3232,7 @@ export function App() {
               )}
               {slashMatches.length > 0 && (
                 <div className="slash-menu" role="listbox" aria-label="Slash commands" data-testid="slash-menu">
+                  <div className="slash-menu-header">Commands</div>
                   {slashMatches.map((item, idx) => (
                     <button
                       key={item.command}

@@ -1801,6 +1801,13 @@ if (!hasLock) {
 
     // 1. Install deny-by-default egress lock BEFORE creating any windows
     egressLock.install(session.defaultSession);
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+      if (permission === 'media' || permission === 'clipboard-read') {
+        callback(true);
+        return;
+      }
+      callback(false);
+    });
 
     // 1b. Auto-start or reconnect local background daemon when not launched with external test daemon env vars
     if (!daemonClient) {

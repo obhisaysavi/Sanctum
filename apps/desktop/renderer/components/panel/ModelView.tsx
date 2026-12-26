@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Check } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Check, RefreshCw } from 'lucide-react';
 import type { Bot, DiscoveredRuntime, ModelInfo, ProviderId } from '@sanctum/contracts';
 
 interface ModelViewProps {
@@ -23,24 +23,40 @@ export function ModelView({ bot, models, onSwitchModel }: ModelViewProps) {
   const [switchedNotice, setSwitchedNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [discovered, setDiscovered] = useState<DiscoveredRuntime[]>([]);
+  const [liveModels, setLiveModels] = useState<ModelInfo[]>(() => [...models]);
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!window.sanctum?.discoverRuntimes) return;
-    void window.sanctum
-      .discoverRuntimes()
-      .then((res) => {
-        if (!cancelled && res.ok && Array.isArray(res.data.discovered)) {
-          setDiscovered(res.data.discovered.filter((d) => d.online));
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
+  const refreshModels = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const [modelsRes, discRes] = await Promise.all([
+        window.sanctum?.listModels ? window.sanctum.listModels() : Promise.resolve(null),
+        window.sanctum?.discoverRuntimes ? window.sanctum.discoverRuntimes() : Promise.resolve(null),
+      ]);
+      if (modelsRes?.ok && Array.isArray(modelsRes.data.models)) {
+        setLiveModels(modelsRes.data.models);
+      }
+      if (discRes?.ok && Array.isArray(discRes.data.discovered)) {
+        setDiscovered(discRes.data.discovered.filter((d) => d.online));
+      }
+    } catch {
+      // ignore offline probe failures
+    } finally {
+      setRefreshing(false);
+    }
   }, []);
 
-  const merged: ModelInfo[] = [...models];
+  useEffect(() => {
+    void refreshModels();
+  }, [refreshModels]);
+
+  const merged: ModelInfo[] = [...liveModels];
+  for (const m of models) {
+    const exists = merged.some(
+      (cur) => cur.id === m.id && (cur.runtimeId === m.runtimeId || cur.providerId === m.providerId),
+    );
+    if (!exists) merged.push(m);
+  }
   for (const rt of discovered) {
     const providerId = mapKindToProviderId(rt.kind);
     for (const m of rt.models) {
@@ -106,7 +122,22 @@ export function ModelView({ bot, models, onSwitchModel }: ModelViewProps) {
 
   return (
     <div className="panel-stack" data-testid="panel-model">
-      <div className="panel-section-label">Local models</div>
+      <div className="panel-row-top" style={{ padding: '0 2px' }}>
+        <div className="panel-section-label" style={{ margin: 0 }}>
+          Local models ({list.length})
+        </div>
+        <button
+          type="button"
+          className="btn-secondary"
+          style={{ height: 26, padding: '0 8px', fontSize: 12, gap: 5 }}
+          disabled={refreshing}
+          onClick={() => void refreshModels()}
+          data-testid="refresh-models-btn"
+        >
+          <RefreshCw size={12} aria-hidden="true" />
+          <span>{refreshing ? 'Scanning...' : 'Refresh'}</span>
+        </button>
+      </div>
       <div className="panel-card" role="radiogroup" aria-label="Local model">
         {list.map((model) => {
           const selected =

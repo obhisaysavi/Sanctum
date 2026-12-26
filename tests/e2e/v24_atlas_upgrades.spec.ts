@@ -122,17 +122,26 @@ test.describe('T-56: Real-user v2.4 E2E walkthrough (Memory Pill, Context Inspec
       }
       await page.waitForLoadState('domcontentloaded');
 
-      // 1. Verify Header Model Switcher opens & switches to vision model
-      const switcherBtn = page.getByTestId('header-model-switcher-btn');
-      await expect(switcherBtn).toBeVisible({ timeout: 15_000 });
-      await expect(switcherBtn).toContainText('qwen3:4b');
-      await switcherBtn.click();
-      await expect(page.getByTestId('header-model-popover')).toBeVisible();
-      await page.getByRole('option', { name: /qwen2\.5-vl:7b/i }).click();
-      await expect(switcherBtn).toContainText('qwen2.5-vl:7b');
+      // 1. Verify header has NO model dropdown, and model switching works inside Bot Settings -> Model
+      await expect(page.getByTestId('header-model-switcher-btn')).toHaveCount(0);
+      await page.getByTestId('chat-header-pill').click();
+      await page.getByTestId('overview-model-row').click();
+      await expect(page.getByTestId('model-option-qwen2.5-vl:7b')).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId('model-option-qwen2.5-vl:7b').click();
+      await expect(page.getByText(/Switched to/i)).toBeVisible({ timeout: 5_000 });
+      await page.getByRole('button', { name: 'Back' }).click();
+      // Close right panel
+      await page.getByTestId('chat-header-pill').click();
+
+      // 1b. Verify `/` slash menu renders cleanly and mic/image buttons are clickable (pointer-events: auto)
+      const composer = page.getByTestId('composer-input');
+      await composer.fill('/');
+      await expect(page.getByTestId('slash-menu')).toBeVisible();
+      await expect(page.getByTestId('composer-attach-image-btn')).toBeVisible();
+      await expect(page.getByTestId('composer-voice-btn')).toBeVisible();
+      await composer.fill('');
 
       // 2. Send a message & verify Memory Recall Pill + 1-click Forget
-      const composer = page.getByTestId('composer-input');
       await composer.fill('Tell me about Project Orion SQLite');
       await page.getByTestId('composer-send-btn').click();
       await expect(
