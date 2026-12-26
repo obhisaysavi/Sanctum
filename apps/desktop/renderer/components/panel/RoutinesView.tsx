@@ -99,6 +99,62 @@ function formFromRoutine(routine: Routine): RoutineFormState {
   };
 }
 
+function parseRunOnceTimestamp(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return new Date(Date.now() + 3600_000).toISOString();
+  }
+
+  // Match 24-hour time "HH:MM" (e.g. "20:09", "9:30") or 12-hour "8:09 pm" / "9am"
+  const timeMatch = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i.exec(trimmed);
+  if (timeMatch) {
+    let hours = Number(timeMatch[1]);
+    const minutes = timeMatch[2] ? Number(timeMatch[2]) : 0;
+    const meridiem = timeMatch[3]?.toLowerCase();
+    if (meridiem) {
+      if (hours < 1 || hours > 12 || minutes > 59) {
+        throw new Error('Enter a valid time like 20:09 or 8:30 pm.');
+      }
+      if (meridiem === 'pm' && hours !== 12) hours += 12;
+      if (meridiem === 'am' && hours === 12) hours = 0;
+    } else if (hours > 23 || minutes > 59) {
+      throw new Error('Enter a valid 24-hour time like 20:09.');
+    }
+    const target = new Date();
+    target.setSeconds(0, 0);
+    target.setHours(hours, minutes, 0, 0);
+    if (target.getTime() <= Date.now()) {
+      target.setDate(target.getDate() + 1);
+    }
+    return target.toISOString();
+  }
+
+  // Match "YYYY-MM-DD HH:MM" -> convert space to T so Date parses locally
+  const normalized = /^\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}/.test(trimmed)
+    ? trimmed.replace(/\s+/, 'T')
+    : trimmed;
+  const ms = Date.parse(normalized);
+  if (Number.isNaN(ms)) {
+    throw new Error('Enter a time like 20:09, 8:30 pm, or 2026-12-26 20:09.');
+  }
+  return new Date(ms).toISOString();
+}
+
+function formatFriendlyError(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed) as Array<{ message?: string }>;
+      if (Array.isArray(parsed) && typeof parsed[0]?.message === 'string') {
+        return parsed[0].message;
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return trimmed;
+}
+
 function buildSchedule(form: RoutineFormState): Record<string, unknown> {
   switch (form.triggerType) {
     case 'daily_weekdays': {
@@ -116,7 +172,7 @@ function buildSchedule(form: RoutineFormState): Record<string, unknown> {
       };
     }
     case 'once':
-      return { runAt: form.scheduleValue.trim() || new Date(Date.now() + 3600_000).toISOString() };
+      return { runAt: parseRunOnceTimestamp(form.scheduleValue) };
     case 'cron':
       return { expression: form.scheduleValue.trim() || '0 9 * * 1-5' };
     case 'app_event':
@@ -179,7 +235,9 @@ export function RoutinesView({
       }
       setEditing(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save routine.');
+      setError(
+        err instanceof Error ? formatFriendlyError(err.message) : 'Could not save routine.',
+      );
     } finally {
       setSaving(false);
     }
@@ -205,7 +263,7 @@ export function RoutinesView({
         : editing.triggerType === 'interval_window'
           ? 'Every N minutes'
           : editing.triggerType === 'once'
-            ? 'Run at (ISO or date/time)'
+            ? 'Run at (e.g. 20:09, 8:30 pm, or YYYY-MM-DD HH:MM)'
             : editing.triggerType === 'cron'
               ? 'Cron expression'
               : editing.triggerType === 'app_event'

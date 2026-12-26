@@ -752,12 +752,12 @@ export function ConnectAppsTab({ bots }: ConnectAppsTabProps) {
           <div className="settings-section-label" style={{ marginBottom: 0 }}>
             Add MCP server
           </div>
-          <div className="panel-inline-actions" role="tablist" aria-label="MCP input mode">
+          <div className="v24-segmented" role="tablist" aria-label="MCP input mode">
             <button
               type="button"
               role="tab"
               aria-selected={mcpInputMode === 'form'}
-              className={`btn btn-xs ${mcpInputMode === 'form' ? 'btn-primary' : 'btn-neutral'}`}
+              className={`v24-segmented-btn${mcpInputMode === 'form' ? ' active' : ''}`}
               data-testid="mcp-mode-form"
               onClick={() => setMcpInputMode('form')}
             >
@@ -767,11 +767,11 @@ export function ConnectAppsTab({ bots }: ConnectAppsTabProps) {
               type="button"
               role="tab"
               aria-selected={mcpInputMode === 'json'}
-              className={`btn btn-xs ${mcpInputMode === 'json' ? 'btn-primary' : 'btn-neutral'}`}
+              className={`v24-segmented-btn${mcpInputMode === 'json' ? ' active' : ''}`}
               data-testid="mcp-mode-json"
               onClick={() => setMcpInputMode('json')}
             >
-              <Code2 size={12} strokeWidth={1.8} />
+              <Code2 size={13} strokeWidth={1.8} aria-hidden="true" />
               <span>Paste JSON</span>
             </button>
           </div>
