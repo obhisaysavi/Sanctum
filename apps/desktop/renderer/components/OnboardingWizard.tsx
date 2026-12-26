@@ -26,6 +26,7 @@ import {
   type HardwareInfoPayload,
 } from '../types.js';
 import { AnimatedAvatar, BOT_AVATAR_SRC } from './BotAvatar.js';
+import { UiSelect } from './UiSelect.js';
 
 interface OnboardingWizardProps {
   readonly allowDismiss: boolean;
@@ -527,21 +528,22 @@ export function OnboardingWizard({
                 Speak directly into the chat bar with zero cloud APIs. Downloads once from Hugging Face and runs locally on CPU.
               </div>
               <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                <select
-                  className="form-input"
-                  style={{ width: 'auto', flex: '1 1 200px' }}
-                  value={sttChoice}
-                  disabled={sttDownloading}
-                  onChange={(e) => setSttChoice(e.target.value as 'moonshine-tiny' | 'whisper-tiny-en')}
-                  aria-label="Local voice model"
-                  data-testid="onboarding-stt-select"
-                >
-                  <option value="moonshine-tiny">Moonshine Tiny (q8 · ~28 MB · Recommended)</option>
-                  <option value="whisper-tiny-en">Whisper Tiny English (q8 · ~41 MB)</option>
-                </select>
+                <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+                  <UiSelect
+                    testId="onboarding-stt-select"
+                    ariaLabel="Local voice model"
+                    value={sttChoice}
+                    disabled={sttDownloading}
+                    onChange={(v) => setSttChoice(v as 'moonshine-tiny' | 'whisper-tiny-en')}
+                    options={[
+                      { value: 'moonshine-tiny', label: 'Moonshine Tiny (q8 · ~28 MB · Recommended)' },
+                      { value: 'whisper-tiny-en', label: 'Whisper Tiny English (q8 · ~41 MB)' },
+                    ]}
+                  />
+                </div>
                 <button
                   type="button"
-                  className="btn btn-secondary"
+                  className="btn btn-neutral"
                   disabled={sttDownloading || sttInstalled}
                   onClick={() => void handleDownloadStt()}
                   data-testid="onboarding-stt-download-btn"

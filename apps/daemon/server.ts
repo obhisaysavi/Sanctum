@@ -639,7 +639,12 @@ export class DaemonServer {
         const body = await readJsonBody(req);
         const parsed = AppLockConfigureRequestSchema.safeParse(body);
         if (!parsed.success) {
-          sendError(res, 400, 'validation_error', 'Invalid App Lock configuration.');
+          const firstIssue = parsed.error.issues[0];
+          const detailMsg =
+            firstIssue?.path.includes('passphrase')
+              ? 'Passphrase must be at least 6 characters.'
+              : (firstIssue?.message ?? 'Invalid App Lock configuration.');
+          sendError(res, 400, 'validation_error', detailMsg);
           return;
         }
         const status = this.appLock.configure(parsed.data);

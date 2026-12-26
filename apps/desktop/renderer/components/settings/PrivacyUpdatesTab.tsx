@@ -9,6 +9,7 @@ import {
   type UninstallPreview,
 } from '@sanctum/contracts';
 import type { UpdateCheckResult } from '../../types.js';
+import { UiSelect } from '../UiSelect.js';
 
 function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || bytes <= 0) return '—';
@@ -68,6 +69,14 @@ export function PrivacyUpdatesTab({
 
   const handleSaveAppLock = async (nextEnabled: boolean) => {
     if (!window.sanctum?.configureLock || lockBusy) return;
+    if (nextEnabled && lockPassphrase.length > 0 && lockPassphrase.length < 6) {
+      setLockError('Passphrase must be at least 6 characters.');
+      return;
+    }
+    if (nextEnabled && !lockStatus?.enabled && (lockMode === 'passphrase' || lockMode === 'both') && lockPassphrase.length < 6) {
+      setLockError('Enter a passphrase of at least 6 characters to enable App Lock.');
+      return;
+    }
     setLockBusy(true);
     setLockError(null);
     setLockNotice(null);
@@ -298,60 +307,82 @@ export function PrivacyUpdatesTab({
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
             {lockStatus?.enabled && (
-              <input
-                type="password"
-                className="text-input"
-                placeholder="Current passphrase (required to disable or change)"
-                value={lockCurrentPassphrase}
-                onChange={(e) => setLockCurrentPassphrase(e.target.value)}
-                data-testid="applock-current-pass"
-              />
+              <div className="form-field">
+                <label className="form-label" htmlFor="applock-current-pass">
+                  Current passphrase
+                </label>
+                <input
+                  id="applock-current-pass"
+                  type="password"
+                  className="form-input"
+                  placeholder="Required to disable or change passphrase"
+                  value={lockCurrentPassphrase}
+                  onChange={(e) => setLockCurrentPassphrase(e.target.value)}
+                  data-testid="applock-current-pass"
+                />
+              </div>
             )}
-            <input
-              type="password"
-              className="text-input"
-              placeholder={lockStatus?.enabled ? 'New passphrase (optional, min 6 chars)' : 'Set passphrase (min 6 chars)'}
-              value={lockPassphrase}
-              onChange={(e) => setLockPassphrase(e.target.value)}
-              data-testid="applock-new-pass"
-            />
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-              <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span>Mode:</span>
-                <select
-                  className="text-input"
-                  style={{ width: 'auto' }}
-                  value={lockMode}
-                  onChange={(e) => setLockMode(e.target.value as AppLockMode)}
-                  data-testid="applock-mode-select"
-                >
-                  <option value="passphrase">Passphrase</option>
-                  {lockStatus?.windowsHelloAvailable && <option value="both">Passphrase + Windows Hello</option>}
-                  {lockStatus?.windowsHelloAvailable && <option value="windows_hello">Windows Hello only</option>}
-                </select>
+            <div className="form-field">
+              <label className="form-label" htmlFor="applock-new-pass">
+                {lockStatus?.enabled ? 'New passphrase (optional)' : 'Passphrase (min 6 characters)'}
               </label>
-              <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span>Auto-lock:</span>
-                <select
-                  className="text-input"
-                  style={{ width: 'auto' }}
-                  value={lockIdleMins}
-                  onChange={(e) => setLockIdleMins(Number(e.target.value))}
-                  data-testid="applock-idle-select"
-                >
-                  <option value={0}>Never</option>
-                  <option value={5}>5 min</option>
-                  <option value={15}>15 min</option>
-                  <option value={30}>30 min</option>
-                </select>
-              </label>
+              <input
+                id="applock-new-pass"
+                type="password"
+                className="form-input"
+                placeholder="Enter at least 6 characters"
+                value={lockPassphrase}
+                onChange={(e) => setLockPassphrase(e.target.value)}
+                data-testid="applock-new-pass"
+              />
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="form-field">
+                <label className="form-label" htmlFor="applock-mode-select">
+                  Unlock mode
+                </label>
+                <UiSelect
+                  id="applock-mode-select"
+                  testId="applock-mode-select"
+                  ariaLabel="App Lock unlock mode"
+                  value={lockMode}
+                  onChange={(v) => setLockMode(v as AppLockMode)}
+                  options={[
+                    { value: 'passphrase', label: 'Passphrase' },
+                    ...(lockStatus?.windowsHelloAvailable
+                      ? [
+                          { value: 'both', label: 'Passphrase + Windows Hello' },
+                          { value: 'windows_hello', label: 'Windows Hello only' },
+                        ]
+                      : []),
+                  ]}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label" htmlFor="applock-idle-select">
+                  Auto-lock after
+                </label>
+                <UiSelect
+                  id="applock-idle-select"
+                  testId="applock-idle-select"
+                  ariaLabel="App Lock idle timeout"
+                  value={String(lockIdleMins)}
+                  onChange={(v) => setLockIdleMins(Number(v))}
+                  options={[
+                    { value: '0', label: 'Never' },
+                    { value: '5', label: '5 minutes' },
+                    { value: '15', label: '15 minutes' },
+                    { value: '30', label: '30 minutes' },
+                  ]}
+                />
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
               <button
                 type="button"
-                className="btn-primary"
+                className="btn btn-primary"
                 disabled={lockBusy}
                 onClick={() => void handleSaveAppLock(true)}
                 data-testid="applock-save-btn"
@@ -362,7 +393,7 @@ export function PrivacyUpdatesTab({
                 <>
                   <button
                     type="button"
-                    className="btn-secondary"
+                    className="btn btn-neutral"
                     disabled={lockBusy}
                     onClick={() => void window.sanctum?.lockApp().then(() => window.location.reload())}
                     data-testid="applock-lock-now-btn"
@@ -371,7 +402,7 @@ export function PrivacyUpdatesTab({
                   </button>
                   <button
                     type="button"
-                    className="btn-danger"
+                    className="btn btn-danger"
                     disabled={lockBusy}
                     onClick={() => void handleSaveAppLock(false)}
                     data-testid="applock-disable-btn"

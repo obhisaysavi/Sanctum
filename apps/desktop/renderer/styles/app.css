@@ -5807,3 +5807,8 @@ select:focus-visible {
   color: var(--text-muted);
   margin-left: 6px;
 }
+
+.settings-notice {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}

@@ -102,7 +102,7 @@ export function LockScreen({ status, onUnlocked }: LockScreenProps) {
             </div>
             <button
               type="submit"
-              className="btn-primary v24-lock-submit"
+              className="btn btn-primary v24-lock-submit"
               disabled={busy || !passphrase}
               data-testid="lock-unlock-btn"
             >
@@ -114,7 +114,7 @@ export function LockScreen({ status, onUnlocked }: LockScreenProps) {
         {canUseHello && (
           <button
             type="button"
-            className="btn-secondary v24-lock-hello"
+            className="btn btn-neutral v24-lock-hello"
             disabled={busy}
             onClick={() => void handleWindowsHello()}
             data-testid="lock-hello-btn"
