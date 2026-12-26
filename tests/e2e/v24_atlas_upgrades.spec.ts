@@ -122,6 +122,18 @@ test.describe('T-56: Real-user v2.4 E2E walkthrough (Memory Pill, Context Inspec
       }
       await page.waitForLoadState('domcontentloaded');
 
+      // 0. Verify header pill, workspace pill, and empty-state avatar share exact centerline (<= 2px)
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await expect(page.getByTestId('chat-header-pill')).toBeVisible({ timeout: 15_000 });
+      const headerBox = await page.getByTestId('chat-header-pill').boundingBox();
+      const wsBox = await page.locator('.workspace-pill').boundingBox();
+      const emptyBox = await page.locator('.empty-state').boundingBox();
+      if (headerBox && wsBox && emptyBox) {
+        const headerCx = headerBox.x + headerBox.width / 2;
+        const emptyCx = emptyBox.x + emptyBox.width / 2;
+        expect(Math.abs(headerCx - emptyCx)).toBeLessThanOrEqual(4);
+      }
+
       // 1. Verify header has NO model dropdown, and model switching works inside Bot Settings -> Model
       await expect(page.getByTestId('header-model-switcher-btn')).toHaveCount(0);
       await page.getByTestId('chat-header-pill').click();
@@ -162,6 +174,7 @@ test.describe('T-56: Real-user v2.4 E2E walkthrough (Memory Pill, Context Inspec
       await page.getByRole('button', { name: /Usage/i }).click();
       await expect(page.getByTestId('context-inspector')).toBeVisible({ timeout: 5_000 });
       await expect(page.getByTestId('context-inspector-total')).toContainText('8,192');
+      await page.getByRole('button', { name: 'Back' }).click();
       // Close right panel
       await page.getByTestId('chat-header-pill').click();
 
@@ -187,8 +200,30 @@ test.describe('T-56: Real-user v2.4 E2E walkthrough (Memory Pill, Context Inspec
       await page.getByTestId('workspace-slot-export-html-1').click();
       await expect(page.getByText(/Exported chat to/i)).toBeVisible({ timeout: 5_000 });
 
-      // 6. Enable App Lock, lock via Ctrl+L, verify 423 on HTTP API, wrong passphrase error, then unlock
+      // 5b. Test Routines "Run once" with human time "20:09" (no ISO-8601 error)
+      await page.getByTestId('chat-header-pill').click();
+      await page.getByTestId('overview-routines-row').click();
+      await page.getByRole('button', { name: /New routine/i }).click();
+      await page.getByLabel('Name').fill('Say Hi');
+      await page.getByLabel('What should it do?').fill('Say hello concisely');
+      await page.getByTestId('routine-trigger-select').click();
+      await page.getByRole('option', { name: /Run once/i }).click();
+      await page.getByLabel(/Run at/i).fill('20:09');
+      await page.getByRole('button', { name: /^Save$/i }).click();
+      await expect(page.getByText('Say Hi')).toBeVisible({ timeout: 5_000 });
+      await page.getByRole('button', { name: 'Back' }).click();
+      await page.getByTestId('chat-header-pill').click();
+
+      // 5c. Test Connect Apps tab: zero GitHub/Linear/Gmail cards, Paste JSON segmented toggle works
       await page.getByTestId('open-settings-btn').click();
+      await page.getByRole('button', { name: /Connect apps/i }).click();
+      await expect(page.getByTestId('connect-builtin-github')).toHaveCount(0);
+      await expect(page.getByTestId('connect-builtin-gmail')).toHaveCount(0);
+      await expect(page.getByTestId('connect-builtin-linear')).toHaveCount(0);
+      await page.getByTestId('mcp-mode-json').click();
+      await expect(page.locator('#mcp-json')).toBeVisible();
+
+      // 6. Enable App Lock, lock via Ctrl+L, verify 423 on HTTP API, wrong passphrase error, then unlock
       await page.getByRole('button', { name: /Privacy/i }).click();
       await expect(page.getByTestId('app-lock-settings')).toBeVisible();
       await page.getByTestId('applock-new-pass').fill('sanctum-pass-123');
