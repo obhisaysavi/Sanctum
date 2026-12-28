@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/avirooppal/Sanctum/raw/main/Sanctum.exe"><strong>Download for Windows (Sanctum.exe)</strong></a>
+  <a href="https://github.com/obhisaysavi/Sanctum/raw/main/Sanctum.exe"><strong>Download for Windows (Sanctum.exe)</strong></a>
   &nbsp;&middot;&nbsp;
   <strong>macOS (.dmg/.zip) &amp; Linux (.AppImage/.deb)</strong> via <code>package:mac</code> / <code>package:linux</code> &amp; GitHub Actions
 </p>
