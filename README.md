@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/obhisaysavi/Sanctum/raw/main/Sanctum.exe"><strong>Download for Windows (Sanctum.exe)</strong></a>
+  <a href="https://github.com/obhisaysavi/Sanctum/releases/download/v0.1.0/SanctumDesktop-Setup-0.1.0.exe"><strong>Download for Windows (SanctumDesktop-Setup-0.1.0.exe)</strong></a>
   &nbsp;&middot;&nbsp;
   <strong>macOS (.dmg/.zip) &amp; Linux (.AppImage/.deb)</strong> via <code>package:mac</code> / <code>package:linux</code> &amp; GitHub Actions
 </p>
@@ -30,7 +30,7 @@
 - **Working Folder, Local Web & Isolated Bot Computer:** Confine file tools to a bot's `Private` folder or one chosen folder (symlink/junction/traversal blocked) with unified diffs + 1-click Undo and Windows Recycle Bin delete. Auto-managed local Docker companions for **SearXNG** web search, **HybridWebReader** (Firecrawl Local + built-in local reader), and isolated **Bot Sandbox** (`python3`, Playwright, localhost noVNC with **Take control / Hand back**).
 - **Direct GitHub `skills.sh` Installer & Built-in Skills:** Built-in RAG, OCR, Speech-to-Text, and Plan Mode plus direct commit-pinned GitHub `skills.sh` installs (zero `npx skills` telemetry, Offline Mode block, `SKILL.md`/scripts/OSI-license preview, update diffs, max 5 enabled per bot, lazy loading).
 - **Secrets Vault, Routines, Backups & Erase All Data:** Origin-pinned encrypted secrets with blind `fill_secret`, scheduled/webhook routines, `.sanctumbak` encrypted backup/restore, `Ctrl+Alt+S` Global Stop (`< 500 ms`), and one-click **Erase all data** factory reset (`Settings > Privacy & Updates > Danger zone`, requires typing `ERASE` over Named Pipe).
-- **Cross-Platform Native Installers:** Per-user Windows NSIS installer (`Sanctum.exe`), macOS `.dmg`/`.zip` (`arm64` + `x64`), and Linux `.AppImage`/`.deb` (`x64`).
+- **Cross-Platform Native Installers:** Per-user Windows NSIS installer (`SanctumDesktop-Setup-0.1.0.exe`), macOS `.dmg`/`.zip` (`arm64` + `x64`), and Linux `.AppImage`/`.deb` (`x64`).
 
 ---
 
